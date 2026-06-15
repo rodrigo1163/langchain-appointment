@@ -13,9 +13,8 @@ import { createIdentifyIntentNode } from "./nodes/identifyIntentNode.ts";
 import { createMessageGeneratorNode } from "./nodes/messageGeneratorNode.ts";
 
 import { z } from "zod/v3";
-import { OpenRouterService } from "../services/openRouterServices.ts";
 import { AppointmentService } from "../services/appointmentService.ts";
-import { collectMissingInfoNode } from './nodes/collectMissingInfoNode.ts';
+import { OpenRouterService } from "../services/openRouterServices.ts";
 
 const AppointmentStateAnnotation = z.object({
   messages: withLangGraph(
@@ -32,7 +31,6 @@ const AppointmentStateAnnotation = z.object({
 
   actionSuccess: z.boolean().optional(),
   actionError: z.string().optional(),
-  missingFields: z.array(z.string()).optional(),
   appointmentData: z.any().optional(),
 
   error: z.string().optional(),
@@ -40,7 +38,7 @@ const AppointmentStateAnnotation = z.object({
 
 export type GraphState = z.infer<typeof AppointmentStateAnnotation>;
 
-export function buildAppointmentGraph(llmClient: OpenRouterService, appointmentService: AppointmentService) {
+export function buildAppointmentGraph(llmClient: OpenRouterService, appoinmentService: AppointmentService) {
 
 
   // Build workflow graph
@@ -48,9 +46,8 @@ export function buildAppointmentGraph(llmClient: OpenRouterService, appointmentS
     stateSchema: AppointmentStateAnnotation,
   })
     .addNode('identifyIntent', createIdentifyIntentNode(llmClient))
-    .addNode('collectMissingInfo', collectMissingInfoNode(appointmentService))
-    .addNode('schedule', createSchedulerNode(appointmentService))
-    .addNode('cancel', createCancellerNode(appointmentService))
+    .addNode('schedule', createSchedulerNode(appoinmentService))
+    .addNode('cancel', createCancellerNode(appoinmentService))
     .addNode('message', createMessageGeneratorNode(llmClient))
 
     // Flow
@@ -64,22 +61,8 @@ export function buildAppointmentGraph(llmClient: OpenRouterService, appointmentS
           return 'message';
         }
 
-        return 'collectMissingInfo';
-      },
-      {
-        collectMissingInfo: 'collectMissingInfo',
-        message: 'message',
-      }
-    )
-
-    .addConditionalEdges(
-      'collectMissingInfo',
-      (state: GraphState): string => {
-        if (!state.actionSuccess) {
-          return 'message';
-        }
-
-        return state.intent!;
+        console.log(`➡️  Routing based on intent: ${state.intent}`);
+        return state.intent
       },
       {
         schedule: 'schedule',
