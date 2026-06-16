@@ -1,297 +1,207 @@
-# Prompt Chaining Article Generator
+# Sistema de Agendamento Médico com IA
 
-Demonstration of **prompt engineering** with LangChain using structured outputs and conditional edges to generate high-quality technical articles through multiple AI agents reviewing each other.
+Assistente conversacional para **agendar** e **cancelar consultas médicas**, construído com **LangGraph**, **LangChain** e **Fastify**. O usuário envia uma mensagem em linguagem natural e o sistema identifica a intenção, executa a ação correspondente e responde de forma amigável.
 
-## 🎯 Goals
+## Objetivos
 
-This project exemplifies:
-- **Structured Outputs**: Using Zod schemas to prevent hallucinations
-- **Prompt Chaining**: Three-stage pipeline with quality feedback loop
-- **Minimal Code**: Let AI agents review each other instead of complex logic
-- **Real API Testing**: Integration tests with actual OpenRouter calls
-- **Quality Assurance**: Automatic retry until score ≥ 8/10
+Este projeto demonstra:
 
-## Features
+- **Roteamento por intenção**: classificação da mensagem do usuário com saída estruturada (Zod)
+- **Grafos de estado (LangGraph)**: fluxo com nós especializados e arestas condicionais
+- **Separação de responsabilidades**: IA para entender linguagem natural; código determinístico para regras de negócio
+- **Respostas humanizadas**: geração de mensagens contextuais após cada ação
+- **Testes E2E**: integração real com a API OpenRouter
 
-- 🎨 **3-Stage Pipeline**: Plan → Draft → Review (with quality loop)
-- 📊 **Structured Validation**: Zod schemas at every step
-- 🔄 **Conditional Edges**: Retry review until quality threshold met
-- 📝 **Template System**: JSON prompts with variable interpolation
-- 🧪 **Real API Tests**: No mocks, actual LLM calls
-- 📁 **Organized Outputs**: `outputs/timestamp-topic/output.md`
+## Funcionalidades
 
-## Architecture
+- Agendamento de consultas com profissionais cadastrados
+- Cancelamento de consultas existentes
+- Extração automática de nome do paciente, médico, data/hora e motivo da consulta
+- Validação de disponibilidade de horários
+- Respostas em português, com tom de recepcionista médica
+- API HTTP simples via endpoint `POST /chat`
 
-### LangGraph Workflow
+## Profissionais disponíveis
+
+| ID | Nome | Especialidade |
+|----|------|---------------|
+| 1 | Dr. Alicio da Silva | Cardiologia |
+| 2 | Dra. Ana Pereira | Dermatologia |
+| 3 | Dra. Carol Gomes | Neurologia |
+
+## Arquitetura
+
+### Fluxo do LangGraph
 
 ```
-START → plan → draft → review ⟲ (if score < 8) → END
-         ↓       ↓       ↓
-      outline  article  final + scores
+START → identifyIntent → schedule  → message → END
+                      ↘ cancel   ↗
+                      ↘ message (intenção desconhecida ou erro)
 ```
 
-### Project Structure
+1. **identifyIntent** — A IA analisa a mensagem, classifica a intenção (`schedule`, `cancel` ou `unknown`) e extrai os dados relevantes.
+2. **schedule** ou **cancel** — Executa a ação de negócio (agendar ou cancelar), com validação via Zod.
+3. **message** — A IA gera uma resposta amigável com base no resultado da ação.
+
+### Estrutura do projeto
 
 ```
 src/
-  ├── config.ts                 # Configuration with env vars
-  ├── index.ts                  # CLI entry point
-  ├── graph/
-  │   ├── graph.ts             # StateGraph with conditional edges
-  │   ├── factory.ts           # Graph builder
-  │   └── nodes/
-  │       ├── planNode.ts      # Outline generation (Zod validated)
-  │       ├── draftNode.ts     # Article drafting
-  │       └── reviewNode.ts    # Quality scoring & improvement
-  ├── services/
-  │   └── openrouter-service.ts  # LLM client
-  └── utils/
-      └── prompt-loader.ts     # Template loading & interpolation
-prompts/
-  └── v1/
-      ├── plan.json           # Outline generation prompt
-      ├── draft.json          # Section writing prompt
-      └── review.json         # Quality review prompt
-tests/
-  └── article-generator.test.ts  # Real API integration test
-```
-  │   ├── graph.ts          # StateGraph definition with co-located types
-  │   ├── factory.ts        # Graph creation factory
-  │   └── nodes/            # LangGraph nodes (workflow steps)
-  │       ├── outline.node.ts    # Generate article structure + parsing
-  │       ├── research.node.ts   # Research sections in parallel
-  │       ├── write.node.ts      # Write sections + assembly
-  │       └── review.node.ts     # Polish final article
-  ├── services/
-  │   └── openrouter-service.ts  # OpenRouter SDK wrapper (implements LLMClient)
-  └── utils/
-      └── prompt-loader.ts  # Load prompts from template files
-
-prompts/                    # Prompt templates with variables
-  ├── outline.txt           # Section structure generation
-  ├── research.txt          # Research individual sections
-  ├── write-section.txt     # Write section content
-  └── review.txt            # Review and improve
+├── index.ts                        # Ponto de entrada — inicia o servidor na porta 3000
+├── server.ts                       # API Fastify com endpoint POST /chat
+├── config.ts                       # Configuração do modelo OpenRouter
+├── graph/
+│   ├── graph.ts                    # Definição do StateGraph e estado tipado
+│   ├── factory.ts                  # Fábrica que monta o grafo com dependências
+│   └── nodes/
+│       ├── identifyIntentNode.ts   # Classificação de intenção via LLM
+│       ├── schedulerNode.ts        # Agendamento de consultas
+│       ├── cancellerNode.ts        # Cancelamento de consultas
+│       └── messageGeneratorNode.ts # Geração de resposta ao usuário
+├── services/
+│   ├── appointmentService.ts       # Regras de negócio e dados em memória
+│   └── openRouterServices.ts       # Cliente LLM via OpenRouter
+└── prompts/
+    └── v1/
+        ├── identifyIntent.ts       # Prompt e schema de classificação
+        └── messageGenerator.ts     # Prompt e schema de resposta
 
 tests/
-  └── article-generator.test.ts  # Graph workflow tests
+└── router.e2e.test.ts              # Testes de integração E2E
 ```
 
-## Installation
+## Pré-requisitos
+
+- [Node.js](https://nodejs.org/) >= 24.10.0
+- Chave de API do [OpenRouter](https://openrouter.ai/)
+
+## Instalação
 
 ```bash
 npm install
 ```
 
-## Configuration
+## Configuração
 
-Create `.env` file:
+Copie o arquivo de exemplo e preencha suas credenciais:
+
+```bash
+cp .env.example .env
+```
+
+Variáveis de ambiente:
 
 ```env
-# OpenRouter Configuration (required)
-OPENROUTER_API_KEY=sk-or-v1-...
-OPENROUTER_MODEL=anthropic/claude-3.5-sonnet
-OPENROUTER_HTTP_REFERER=https://your-site.com
-OPENROUTER_X_TITLE=Article Generator
+OPENROUTER_API_KEY=sua_chave_aqui
 
-# Model Configuration
-MODEL_TIMEOUT=60000
-MODEL_MAX_RETRIES=3
-
-# Article Configuration
-MIN_SECTIONS=3
-MAX_SECTIONS=8
-TARGET_WORDS_PER_SECTION=200
-
-# Logging
-LOG_LEVEL=info
+# Opcional — rastreamento com LangSmith
+LANGSMITH_API_KEY=sua_chave_langsmith
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_PROJECT=03-medical-appointment
 ```
 
-## Usage
+O modelo padrão está definido em `src/config.ts` (`nex-agi/nex-n2-pro:free`). Você pode alterar a lista de modelos conforme necessário.
 
-### Generate Article
+## Uso
+
+### Iniciar o servidor
 
 ```bash
-# Using topic flag
-npm run generate -- --topic "Test-Driven Development in TypeScript"
-
-# With custom output path
-npm run generate -- --topic "Docker Best Practices" --output my-article.md
+npm start
 ```
 
-### Run Tests
+Para desenvolvimento com hot-reload:
 
 ```bash
+npm run dev
+```
+
+O servidor sobe em `http://localhost:3000`.
+
+### Enviar uma mensagem
+
+```bash
+curl -X POST http://localhost:3000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Olá, sou Maria Santos e quero agendar uma consulta com Dr. Alicio da Silva para amanhã às 16h para um check-up"}'
+```
+
+**Agendar consulta:**
+
+```bash
+curl -X POST http://localhost:3000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Sou João Silva e quero marcar consulta com Dra. Ana Pereira amanhã às 14h por causa de uma erupção cutânea"}'
+```
+
+**Cancelar consulta:**
+
+```bash
+curl -X POST http://localhost:3000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Cancele minha consulta com Dr. Alicio da Silva de hoje às 11h, me chamo Joao da Silva"}'
+```
+
+A resposta retorna o estado completo do grafo, incluindo `intent`, `actionSuccess` e a mensagem gerada em `messages`.
+
+### LangGraph Studio (opcional)
+
+Para visualizar e depurar o grafo no LangGraph Studio:
+
+```bash
+npm run langgraph:serve
+```
+
+## Testes
+
+```bash
+# Todos os testes
 npm test
+
+# Apenas testes E2E
+npm run test:e2e
+
+# Modo watch
+npm run test:dev
 ```
 
-## How It Works
+Os testes E2E fazem chamadas reais à API OpenRouter e validam fluxos de agendamento e cancelamento.
 
-### 1. Outline Node
+## Como funciona
 
-Generates article structure:
-- Title
-- Introduction
-- Sections with key points
-- Conclusion
+### Identificação de intenção
 
-**State Updates**: `outline`, `currentStep`
+O nó `identifyIntent` envia a mensagem do usuário para o LLM com um prompt estruturado em JSON. O modelo retorna um objeto validado pelo schema Zod:
 
-### 2. Research Node
+- `intent`: `schedule`, `cancel` ou `unknown`
+- `professionalId`, `professionalName`, `datetime`, `patientName`, `reason` (quando presentes na mensagem)
 
-Researches all sections **in parallel**:
-```typescript
-const researchPromises = sections.map(section =>
-  llmClient.generate(researchPrompt)
-);
-const results = await Promise.all(researchPromises);
-```
+Datas relativas como "hoje" e "amanhã" são convertidas para ISO com base na data atual.
 
-**State Updates**: `researchResults`, `currentStep`
+### Ações de negócio
 
-### 3. Write Sections Node
+Os nós `schedule` e `cancel` validam os campos obrigatórios (`professionalId`, `datetime`, `patientName`) e delegam ao `AppointmentService`, que:
 
-Writes each section **sequentially** using research:
-- Loops through sections
-- Uses section research + key points
-- Calculates word count
-- Builds draft article
+- Verifica disponibilidade antes de agendar
+- Impede agendamento em horários já ocupados
+- Localiza e remove consultas existentes no cancelamento
 
-**State Updates**: `sections`, `draftArticle`, `totalWords`, `currentStep`
+Os dados são mantidos **em memória** (sem banco de dados), adequado para fins didáticos e demonstração.
 
-### 4. Review Node
+### Geração de mensagem
 
-Reviews and improves final article:
-- Checks tone and style
-- Improves transitions
-- Ensures consistency
-- Polishes language
+O nó `message` monta um cenário (`schedule_success`, `cancel_error`, `unknown`, etc.) e pede ao LLM uma resposta empática em português, personalizada com os detalhes da consulta ou do erro.
 
-**State Updates**: `finalArticle`, `currentStep`
+## Conceitos demonstrados
 
-## LangGraph Concepts
+| Conceito | Onde aparece |
+|----------|--------------|
+| Saída estruturada (Zod) | `identifyIntent`, `messageGenerator` |
+| Arestas condicionais | Roteamento por `intent` em `graph.ts` |
+| Injeção de dependências | Nós recebem `OpenRouterService` e `AppointmentService` |
+| Estado imutável | Cada nó retorna atualizações parciais do estado |
+| Prompts versionados | Pasta `prompts/v1/` |
 
-### StateGraph
-
-Defines the workflow with typed state:
-```typescript
-const ArticleStateAnnotation = Annotation.Root({
-  topic: Annotation<string>,
-  outline: Annotation<any>,
-  researchResults: Annotation<string[]>,
-  sections: Annotation<any[]>,
-  draftArticle: Annotation<string>,
-  finalArticle: Annotation<string>,
-  totalWords: Annotation<number>,
-  currentStep: Annotation<string>,
-});
-```
-
-### Node Functions
-
-Each node receives state and returns partial state updates:
-```typescript
-export const createOutlineNode = (llmClient: LLMClient) => {
-  return async (state: GraphState): Promise<Partial<GraphState>> => {
-    const outline = await generateOutline(state.topic);
-    return {
-      outline,
-      currentStep: 'outline_completed',
-    };
-  };
-};
-```
-
-### Graph Construction
-
-```typescript
-const workflow = new StateGraph({ stateSchema: ArticleStateAnnotation })
-  .addNode('generateOutline', outlineNode)
-  .addNode('conductResearch', researchNode)
-  .addNode('writeSections', writeSectionsNode)
-  .addNode('reviewArticle', reviewNode)
-  .addEdge(START, 'generateOutline')
-  .addEdge('generateOutline', 'conductResearch')
-  .addEdge('conductResearch', 'writeSections')
-  .addEdge('writeSections', 'reviewArticle')
-  .addEdge('reviewArticle', END);
-
-return workflow.compile();
-```
-
-## Testing Strategy
-
-Uses **MockLLMClient** with deterministic responses:
-
-```typescript
-class MockLLMClient implements LLMClient {
-  responses: Map<string, string>;
-
-  async generate(prompt: string): Promise<string> {
-    if (prompt.includes('outline')) return mockOutline;
-    if (prompt.includes('Research')) return mockResearch;
-    if (prompt.includes('Write')) return mockSection;
-    if (prompt.includes('Review')) return mockReview;
-  }
-}
-```
-
-Tests verify:
-- ✅ Complete article generation through graph
-- ✅ Multiple LLM calls in chain
-- ✅ Correct state flow through all nodes
-- ✅ Word count calculation
-
-## Key Patterns
-
-### Single Responsibility Principle
-
-- **Nodes**: One transformation per node
-- **Services**: LLM interactions only
-- **Utils**: Reusable helpers (prompt loading)
-- **Config**: Environment management
-
-### Dependency Injection
-
-Nodes receive dependencies as parameters:
-```typescript
-createOutlineNode(llmClient: LLMClient, config: ArticleConfig)
-```
-
-### Immutable State
-
-Nodes return new state objects, never mutate:
-```typescript
-return {
-  ...state,
-  outline: newOutline,
-};
-```
-
-### Prompt Templates
-
-Prompts stored in files, not code:
-```typescript
-const prompt = await PromptLoader.load('outline', {
-  topic: state.topic,
-  minSections: config.minSections,
-  maxSections: config.maxSections,
-});
-```
-
-## Learning Objectives
-
-1. **Prompt Chaining**: Build complex outputs from simple steps
-2. **LangGraph**: State management in LLM workflows
-3. **Parallel Execution**: Research sections concurrently
-4. **Sequential Processing**: Write sections in order
-5. **State Transitions**: Track progress through workflow
-6. **Testing**: Mock LLMs for deterministic tests
-
-## Node Version
-
-Requires Node.js >= 22.0.0 for TypeScript strip-types support.
-
-## License
+## Licença
 
 MIT
